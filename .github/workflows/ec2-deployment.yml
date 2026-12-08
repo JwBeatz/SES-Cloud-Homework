@@ -1,0 +1,101 @@
+
+name: Deploy Website to EC2
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ec2-website-deployment
+  cancel-in-progress: false
+
+env:
+  WEBSITE_PATH: .
+
+jobs:
+  deploy:
+    name: Deploy Nginx Website
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate website and deployment script
+        run: |
+          test -f "$WEBSITE_PATH/index.html"
+          bash -n ./scripts/deploy.sh
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Deploy website using SSM
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          SCRIPT=$(base64 -w 0 ./scripts/deploy.sh)
+
+          COMMAND="echo '$SCRIPT' | base64 -d > /tmp/raid-deploy.sh"
+
+          DEPLOY="bash /tmp/raid-deploy.sh 'https://github.com/$GITHUB_REPOSITORY.git' '$GITHUB_SHA' '$WEBSITE_PATH'"
+
+          PARAMETERS=$(jq -n \
+            --arg setup "$COMMAND" \
+            --arg deploy "$DEPLOY" \
+            '{commands: ["set -e", $setup, $deploy]}')
+
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Deploy commit $GITHUB_SHA" \
+            --parameters "$PARAMETERS" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "COMMAND_ID=$COMMAND_ID" >> "$GITHUB_ENV"
+
+      - name: Wait for deployment
+        env:
+          INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          RESULT=0
+
+          aws ssm wait command-executed \
+            --command-id "$COMMAND_ID" \
+            --instance-id "$INSTANCE_ID" || RESULT=$?
+
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" \
+            --instance-id "$INSTANCE_ID"
+
+          exit "$RESULT"
+
+      - name: Verify deployed website
+        env:
+          WEBSITE_URL: ${{ vars.WEBSITE_URL }}
+        run: |
+          curl --fail --retry 5 "$WEBSITE_URL/"
+
+          DEPLOYED_SHA=$(curl --fail --silent \
+            "$WEBSITE_URL/version.txt")
+
+          test "$DEPLOYED_SHA" = "$GITHUB_SHA"
+
+      - name: Deployment summary
+        run: |
+          echo "## Deployment Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Target: EC2 + Nginx" >> "$GITHUB_STEP_SUMMARY"

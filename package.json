@@ -1,0 +1,29 @@
+{
+  "name": "ses-cloud-homework",
+  "version": "1.0.0",
+  "description": "<h1>SES Cloud Engineering homework</h1>",
+  "main": "playwright.config.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JwBeatz/SES-Cloud-Homework.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/JwBeatz/SES-Cloud-Homework/issues"
+  },
+  "homepage": "https://github.com/JwBeatz/SES-Cloud-Homework#readme",
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "htmlhint": "^1.9.2",
+    "http-server": "^14.1.1"
+  }
+}

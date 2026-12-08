@@ -59,6 +59,8 @@ jobs:
 
   deploy:
     name: Deploy Nginx Website
+    needs: quality-checks
+    if: ${{ success() }}
     runs-on: ubuntu-latest
 
     steps:
